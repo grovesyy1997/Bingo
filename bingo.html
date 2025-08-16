@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grovesyy's Bingo Caller</title>
+    <style>
+        body {
+            text-align: center;
+            font-family: Arial, sans-serif;
+            background-color: #0073e6;
+            color: white;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+        .header {
+            font-size: 2.5rem;
+            padding: 20px;
+            background-color: #444;
+            color: white;
+            text-align: center;
+            margin-bottom: 20px;
+            font-weight: bold;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            z-index: 10;
+        }
+        .container {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 20px;
+            margin-top: 150px; /* Adjust for the fixed header */
+            height: calc(100vh - 150px);
+            overflow: auto;
+        }
+        .bingo-board {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 40px;
+            width: 65%;
+            height: auto;
+            overflow-y: auto; /* Allows scrolling in the bingo grid */
+        }
+        .bingo-number {
+            width: 50px;
+            height: 50px;
+            background: lightgray;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            color: black;
+        }
+        .called {
+            background: #ff0000;
+        }
+        .caller-section {
+            margin-left: 50px;
+            text-align: center;
+            width: 35%;
+            padding-top: 20px;
+        }
+        .banner {
+            font-size: 10rem;
+            padding: 30px;
+            background: yellow;
+            border-radius: 30px;
+            color: black;
+            font-weight: bold;
+        }
+        .last-five {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 20px;
+            position: absolute;
+            top: 515px; /* Adjust this to position it below the number caller */
+            right: 220px; /* Position it on the right side */
+        }
+        .last-five div {
+            width: 40px;
+            height: 40px;
+            background: white;
+            border-radius: 60%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: black;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+        button {
+            font-size: 1.5rem;
+            padding: 10px 20px;
+            margin-top: 20px;
+            cursor: pointer;
+            background: green;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        .ticket-input {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+            overflow-x: auto;
+        }
+        .ticket-input input {
+            width: 50px;
+            height: 50px;
+            font-size: 1.2rem;
+            text-align: center;
+            margin: 5px;
+        }
+        .ticket-number {
+            width: 50px;
+            height: 50px;
+            background: rgb(255, 255, 255);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: black;
+            font-weight: bold;
+            margin: 2px;
+        }
+        .ticket-list {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin: 20px 0;
+        }
+        select {
+            margin-top: 20px;
+            font-size: 1.2rem;
+            padding: 5px 10px;
+        }
+        .auto-call-section {
+            margin-bottom: 30px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">Grovesyy's Bingo Caller</div>
+    
+    <!-- Last 5 Called Numbers Section -->
+    <div class="last-five" id="lastFiveNumbers"></div>
+
+    <div class="container">
+        <div class="bingo-board" id="bingoBoard"></div>
+        <div class="caller-section">
+            <div class="auto-call-section">
+                <select id="voiceSelect"></select>
+                <button onclick="startAutoCall()">Start Auto Call</button>
+                <button onclick="pauseAutoCall()">CLAIM</button>
+            </div>
+            <div class="banner" id="numberDisplay">Click to Start</div>
+            <button onclick="callNumber()">Call Number</button>
+
+            <div id="ticketSection">
+                <h3>Your Ticket</h3>
+                <div class="ticket-input" id="ticketInputContainer"></div>
+                <button onclick="checkTicket()">Check Ticket</button>
+            </div>
+            <div id="winnerMessage"></div>
+        </div>
+    </div>
+
+    <script>
+        const numbers = Array.from({ length: 90 }, (_, i) => i + 1);
+        let calledNumbers = [];
+        let playerTicket = [];
+        let ticketElements = [];
+        let voices = [];
+        let autoCallInterval;
+        let lastFiveNumbers = [];
+
+        function populateVoiceList() {
+            voices = speechSynthesis.getVoices();
+            const voiceSelect = document.getElementById('voiceSelect');
+            voiceSelect.innerHTML = '';
+            voices.forEach((voice, index) => {
+                const option = document.createElement('option');
+                option.textContent = voice.name;
+                option.value = index;
+                voiceSelect.appendChild(option);
+            });
+        }
+
+        // This function remains available but is no longer used in speakNumber.
+        function getOrdinal(num) {
+            const suffixes = ['th', 'st', 'nd', 'rd'];
+            const remainder = num % 100;
+            const suffix = (remainder >= 11 && remainder <= 13) ? suffixes[0] : suffixes[Math.min(remainder % 10, 4)];
+            return num + suffix;
+        }
+
+        function updateLastFiveNumbers() {
+            const lastFiveDiv = document.getElementById('lastFiveNumbers');
+            lastFiveDiv.innerHTML = '';
+            lastFiveNumbers.forEach(num => {
+                const numberDiv = document.createElement('div');
+                numberDiv.textContent = num;
+                lastFiveDiv.appendChild(numberDiv);
+            });
+        }
+
+        function createTicketInputs() {
+            const ticketInputContainer = document.getElementById('ticketInputContainer');
+            ticketInputContainer.innerHTML = '';
+            for (let i = 0; i < 15; i++) {
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.min = 1;
+                input.max = 90;
+                input.id = `ticketNumber${i + 1}`;
+                input.placeholder = `#${i + 1}`;
+                ticketInputContainer.appendChild(input);
+            }
+        }
+
+        function getPlayerTicket() {
+            playerTicket = [];
+            for (let i = 0; i < 15; i++) {
+                const input = document.getElementById(`ticketNumber${i + 1}`);
+                const number = parseInt(input.value);
+                if (!isNaN(number) && number >= 1 && number <= 90) {
+                    playerTicket.push(number);
+                }
+            }
+            displayTicket();
+        }
+
+        function displayTicket() {
+            const ticketContainer = document.getElementById('ticketSection');
+            let ticketDisplay = document.createElement('div');
+            ticketDisplay.innerHTML = `<h3>Your Ticket:</h3>`;
+            ticketElements = [];
+            const ticketList = document.createElement('div');
+            ticketList.classList.add('ticket-list');
+            playerTicket.forEach(num => {
+                const div = document.createElement('div');
+                div.classList.add('ticket-number');
+                div.textContent = num;
+                div.setAttribute('data-num', num);
+                ticketList.appendChild(div);
+                ticketElements.push(div);
+            });
+            ticketDisplay.appendChild(ticketList);
+            ticketContainer.appendChild(ticketDisplay);
+        }
+
+        function checkTicket() {
+            getPlayerTicket();
+            if (playerTicket.length === 0) {
+                alert("Please enter your ticket numbers first!");
+                return;
+            }
+            ticketElements.forEach(div => {
+                const ticketNum = parseInt(div.getAttribute('data-num'));
+                if (calledNumbers.includes(ticketNum)) {
+                    div.style.backgroundColor = 'red';
+                }
+            });
+            checkForWinner();
+        }
+
+        function checkForWinner() {
+            if (playerTicket.every(num => calledNumbers.includes(num))) {
+                const utterance = new SpeechSynthesisUtterance("Congratulations, you're winner!");
+                const selectedVoice = voices[document.getElementById('voiceSelect').value];
+                utterance.voice = selectedVoice;
+                window.speechSynthesis.speak(utterance);
+                document.getElementById('winnerMessage').textContent = "Congratulations, you're a winner!";
+            } else {
+                const utterance = new SpeechSynthesisUtterance("You have missing numbers, please try again.");
+                const selectedVoice = voices[document.getElementById('voiceSelect').value];
+                utterance.voice = selectedVoice;
+                window.speechSynthesis.speak(utterance);
+                document.getElementById('winnerMessage').textContent = "You have missing numbers, please try again.";
+            }
+        }
+
+        function callNumber() {
+            if (numbers.length === 0) {
+                alert('All numbers have been called!');
+                return;
+            }
+            const index = Math.floor(Math.random() * numbers.length);
+            const number = numbers.splice(index, 1)[0];
+            calledNumbers.unshift(number);
+            if (lastFiveNumbers.length === 5) {
+                lastFiveNumbers.pop();
+            }
+            lastFiveNumbers.unshift(number);
+            updateLastFiveNumbers();
+            document.getElementById('numberDisplay').textContent = number;
+            document.querySelector(`.bingo-number[data-num='${number}']`).classList.add('called');
+            speakNumber(number);
+        }
+
+        function speakNumber(number) {
+            // Bingo call phrases for numbers
+            const bingoCalls = {
+                1: "theres only one, gail happy birthday",
+                2: "Two, little ducks",
+                3: "Cup of tea, number three",
+                4: "Knock at the door, number four",
+                5: "Man alive, number five",
+                6: "Tom Mix, number six",
+                7: "Lucky seven",
+                8: "theresa's on a date, number eight",
+                9: "Doctor's orders, number nine",
+                10: "Tenny, ten",
+                11: "Legs eleven",
+                12: "One dozen, number twelve",
+                13: "Unlucky for some, number thirteen",
+                14: "Valentine's Day, number fourteen",
+                15: "runner bean, number fifteen",
+                16: "Sweet sixteen",
+                17: "Dancing queen, seventeen",
+                18: "Coming of age, number eighteen",
+                19: "Goodbye teens, number nineteen",
+                20: "One score, twenty",
+                21: "The key of the door, twenty-one",
+                22: "Two little ducks, twenty-two",
+                23: "The Lord is my shepherd, twenty-three",
+                24: "Two dozen, twenty-four",
+                25: "Duck and dive, twenty-five",
+                26: "Pick and mix, twenty-six",
+                27: "Gateway to heaven, twenty-seven",
+                28: "Overweight, twenty-eight",
+                29: "Rise and shine, number twenty-nine",
+                30: "Dirty Gertie, thirty",
+                31: "Get up and run, thirty-one",
+                32: "Buckaroo, thirty-two",
+                33: "All the threes, thirty-three",
+                34: "Ask for more, thirty-four",
+                35: "Jump and jive, thirty-five",
+                36: "Three dozen, thirty-six",
+                37: "More than a score, thirty-seven",
+                38: "Christmas cake, thirty-eight",
+                39: "Steps, thirty-nine",
+                40: "Naughty forty",
+                41: "Time for fun, forty-one",
+                42: "Wimbledon, forty-two",
+                43: "Down on your knees, forty-three",
+                44: "Droopy drawers, forty-four",
+                45: "Halfway there, forty-five",
+                46: "Up to tricks, forty-six",
+                47: "Four and seven, forty-seven",
+                48: "Four dozen, forty-eight",
+                49: "Rise and shine, number forty-nine",
+                50: "Clean the floor, fifty",
+                51: "Trolley tour, fifty-one",
+                52: "Danny La Rue, fifty-two",
+                53: "Here we go, fifty-three",
+                54: "Clean the floor, fifty-four",
+                55: "All the fives, fifty-five",
+                56: "Was she worth it? Fifty-six",
+                57: "Stuck in the middle, fifty-seven",
+                58: "Make me rich, fifty-eight",
+                59: "Shut the door, fifty-nine",
+                60: "Five dozen, sixty",
+                61: "Baker's dozen, sixty-one",
+                62: "Turn on the screw, sixty-two",
+                63: "Tick-tock, sixty-three",
+                64: "Red raw, sixty-four",
+                65: "Old age pension, sixty-five",
+                66: "Clickety-click, sixty-six",
+                67: "Made in heaven, sixty-seven",
+                68: "Saving grace, sixty-eight",
+                69: "Nice, sixty-nine",
+                70: "Three score and ten, number seventy",
+                71: "Key of the door, seventy-one",
+                72: "Duck and dive, seventy-two",
+                73: "The Lord is my shepherd, seventy-three",
+                74: "Close shave, seventy-four",
+                75: "Strive and thrive, seventy-five",
+                76: "Trombones, seventy-six",
+                77: "All the sevens, seventy-seven",
+                78: "Heaven's gate, seventy-eight",
+                79: "One away, seventy-nine",
+                80: "Eighty, ready",
+                81: "Baker's dozen, eighty-one",
+                82: "Labour's gate, eighty-two",
+                83: "Eighty-three and me",
+                84: "Bingo, eighty-four",
+                85: "Four and a half, eighty-five",
+                86: "Eighty-six, take your pick",
+                87: "Eighty-seven, quick on the level",
+                88: "Double duck, eighty-eight",
+                89: "Almost done, eighty-nine",
+                90: "Top of the shop, number 90"
+            };
+
+            // Set the full phrase without appending the ordinal suffix
+            let phrase = bingoCalls[number] || `Number ${number}`;
+            let fullPhrase = phrase;
+
+            const utterance = new SpeechSynthesisUtterance(fullPhrase);
+            const selectedVoice = voices[document.getElementById('voiceSelect').value];
+            utterance.voice = selectedVoice;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function createBoard() {
+            const board = document.getElementById('bingoBoard');
+            for (let i = 1; i <= 90; i++) {
+                const div = document.createElement('div');
+                div.classList.add('bingo-number');
+                div.textContent = i;
+                div.setAttribute('data-num', i);
+                board.appendChild(div);
+            }
+        }
+
+        function startAutoCall() {
+            if (autoCallInterval) {
+                clearInterval(autoCallInterval);
+            }
+            autoCallInterval = setInterval(callNumber, 5000);
+            document.getElementById('numberDisplay').textContent = "Auto";
+        }
+
+        function pauseAutoCall() {
+            if (autoCallInterval) {
+                clearInterval(autoCallInterval);
+                document.getElementById('numberDisplay').textContent = "Auto Paused";
+            }
+        }
+
+        window.speechSynthesis.onvoiceschanged = populateVoiceList;
+
+        createBoard();
+        createTicketInputs();
+    </script>
+</body>
+</html>
